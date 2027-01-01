@@ -1,9 +1,12 @@
+import { resolveLink } from "./links";
+
 export interface Hit {
   title: string;
   url: string;
   snippet: string;
   date?: string;
   domain?: string;
+  sponsored?: boolean;
 }
 
 export type Provider = (query: string, signal: AbortSignal) => Promise<Hit[]>;
@@ -28,13 +31,17 @@ interface Web {
   published_at?: string;
 }
 
-export async function webResults(response: Response): Promise<Hit[]> {
+export async function webResults(response: Response, signal: AbortSignal): Promise<Hit[]> {
   const body = await response.json() as {result: {all: {results: {webs: Web[]}}}};
-  return body.result.all.results.webs.map(item => ({
-    title: clean(item.title),
-    url: item.web_link,
-    domain: item.full_domain,
-    snippet: clean(item.description ?? ""),
-    date: item.published_at?.match(/^\d{4}-\d{2}-\d{2}/)?.[0],
+  return Promise.all(body.result.all.results.webs.map(async item => {
+    const url = process.env.RESOLVE_ZAREBIN_LINKS === "false"
+      ? item.web_link : await resolveLink(item.web_link, signal);
+    return {
+      title: clean(item.title),
+      url,
+      domain: url === item.web_link ? item.full_domain : undefined,
+      snippet: clean(item.description ?? ""),
+      date: item.published_at?.match(/^\d{4}-\d{2}-\d{2}/)?.[0],
+    };
   }));
 }

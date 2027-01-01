@@ -79,6 +79,10 @@ export function createHandler(config: Config, registry = providers) {
     if (name === "rismoon" && !process.env.RISMOON_API_KEY)
       return error(503, "Rismoon is not configured", "provider_unavailable");
 
+    const sponsored = url.searchParams.get("include_sponsored") ?? "false";
+    if (sponsored !== "true" && sponsored !== "false")
+      return error(400, "include_sponsored must be true or false");
+
     const input = parseInput(await req.json().catch(() => null));
     if (input instanceof Response) return input;
     const timeout = AbortSignal.timeout(config.timeout);
@@ -87,7 +91,7 @@ export function createHandler(config: Config, registry = providers) {
       const groups = await Promise.all(input.queries.map(q => registry[name](q, signal)));
       return Response.json({
         id: crypto.randomUUID(),
-        results: merge(groups, input),
+        results: merge(sponsored === "true" ? groups : groups.map(group => group.filter(hit => !hit.sponsored)), input),
         server_time: input.timing ? ((performance.now() - start) / 1000).toFixed(3) + "s" : undefined,
       });
     } catch {

@@ -1,3 +1,5 @@
+import { mapProducts } from "../src/providers/torob";
+import { resolveLink } from "../src/providers/links";
 import { expect, test } from "bun:test";
 import { createHandler } from "../src/api";
 import { providers } from "../src/providers";
@@ -61,7 +63,7 @@ test("sanitizes upstream errors", async () => {
 
 test("maps the shared web result format and preserves destination domain", async () => {
   const webs = [{ title: "خبر", web_link: "https://example.org/", full_domain: "example.org", description: "<b>متن</b>" }];
-  const rows = await webResults(Response.json({ result: { all: { results: { webs } } } }));
+  const rows = await webResults(Response.json({ result: { all: { results: { webs } } } }), new AbortController().signal);
   expect(rows[0]).toMatchObject({ title: "خبر", snippet: "متن", domain: "example.org" });
 });
 
@@ -76,4 +78,47 @@ test("extracts Gerdoo ranked links and nested highlights", async () => {
 test("maps Rismoon pages", () => {
   expect(parseRismoon({ data: [{ title: "<mark>تهران</mark>", absolute_url: "https://example.org", summary: "شهر" }] }))
     .toEqual([{ title: "تهران", url: "https://example.org", snippet: "شهر" }]);
+});
+
+test("Torob hides sponsored products before limiting and supports an explicit opt-in", async () => {
+  const api = createHandler({ token: "test", defaultProvider: "torob", timeout: 500 }, {
+    ...providers, torob: async () => mapProducts([
+      { name1: "Ad", is_adv: true, web_client_absolute_url: "/p/ad" },
+      { name1: "Organic", is_adv: false, web_client_absolute_url: "/p/organic" },
+    ]),
+  });
+  const body = { query: "phone", max_results: 1 };
+  for (const [suffix, title] of [["", "Organic"], ["&include_sponsored=false", "Organic"], ["&include_sponsored=true", "Ad"]]) {
+    const response = await api(request(body, "?provider=torob" + suffix));
+    expect(await response.json()).toMatchObject({ results: [{ title }] });
+  }
+  expect((await api(request(body, "?include_sponsored=maybe"))).status).toBe(400);
+});
+
+test("resolves only the Zarebin token without visiting the destination", async () => {
+  const raw = "https://www.zarebin.ir/goto?url=opaque&gsessionid=secret";
+  const signal = new AbortController().signal;
+  const destination = "https://example.org/article?q=1";
+  let endpoint = "";
+  const result = await resolveLink(raw, signal, async (url, init) => {
+    endpoint = url.href;
+    return init.redirect === "manual" ? Response.redirect(destination, 302) : new Response();
+  });
+  expect(endpoint).toBe("https://www.google.com/goto?url=opaque");
+  expect(result).toBe(destination);
+});
+
+test("keeps original links on outages and unsafe redirect targets", async () => {
+  const raw = "https://zarebin.ir/goto?url=abc";
+  const signal = new AbortController().signal;
+  expect(await resolveLink(raw, signal, async () => { throw new Error("offline"); })).toBe(raw);
+  for (const location of ["javascript:alert(1)", "https://www.google.com/sorry/", raw]) {
+    expect(await resolveLink(raw, signal, async () => new Response(null, {
+      status: 302, headers: { location },
+    }))).toBe(raw);
+  }
+  let calls = 0;
+  const direct = "https://example.org/goto?url=abc";
+  expect(await resolveLink(direct, signal, async () => { calls++; return new Response(); })).toBe(direct);
+  expect(calls).toBe(0);
 });

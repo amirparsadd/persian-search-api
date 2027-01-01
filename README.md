@@ -53,7 +53,11 @@ GitHub Actions tests the code, builds the Linux amd64 image and checks its healt
 | `torob` | [Torob](https://torob.com) | Product listings with prices and shop details when available |
 | `rismoon` | [Rismoon](https://www.rismoon.com) | Requires your own authorized API key |
 
-Queries go to the selected provider only. Some providers return redirect links. These integrations use the providers' current web interfaces, which can change. Respect their terms and usage limits.
+Torob hides products marked as sponsored before applying the result limit. Use `POST /search?provider=torob&include_sponsored=true` to include them in the provider's original order. Omit the option or set it to `false` to hide them.
+
+Zarebin and Shaadbin often return opaque Zarebin redirect links. By default the server sends each link’s URL token to Google’s redirect endpoint to recover the destination. It omits the session ID and does not fetch the destination page. If the lookup fails or exceeds 3.5 seconds, the original link is kept. For domestic-only operation set `RESOLVE_ZAREBIN_LINKS=false` to skip this step.
+
+These integrations use the providers' current web interfaces, which can change. Respect their terms and usage limits.
 
 ## Configuration
 
@@ -65,6 +69,7 @@ Set environment variables directly or copy `.env.example` to `.env` and fill it 
 | `DEFAULT_PROVIDER` | `zarebin` | Used when the URL omits the provider |
 | `PORT` | `3000` | HTTP port |
 | `SEARCH_TIMEOUT_MS` | `15000` | Upstream timeout, 1–120000 milliseconds |
+| `RESOLVE_ZAREBIN_LINKS` | `true` | Set to `false` to disable Google redirect lookups |
 | `RISMOON_API_KEY` | Unset | Server-side key for Rismoon only |
 
 For shared deployments use HTTPS and rate limiting at the reverse proxy. Treat snippets and links as untrusted input to your agent.
