@@ -95,30 +95,43 @@ test("Torob hides sponsored products before limiting and supports an explicit op
   expect((await api(request(body, "?include_sponsored=maybe"))).status).toBe(400);
 });
 
-test("resolves only the Zarebin token without visiting the destination", async () => {
+test("returns Zarebin's Google redirect without following it", async () => {
   const raw = "https://www.zarebin.ir/goto?url=opaque&gsessionid=secret";
   const signal = new AbortController().signal;
-  const destination = "https://example.org/article?q=1";
-  let endpoint = "";
-  const result = await resolveLink(raw, signal, async (url, init) => {
-    endpoint = url.href;
-    return init.redirect === "manual" ? Response.redirect(destination, 302) : new Response();
-  });
-  expect(endpoint).toBe("https://www.google.com/goto?url=opaque");
-  expect(result).toBe(destination);
+  for (const host of ["google.com", "www.google.com"]) {
+    const destination = `https://${host}/goto?url=returned-token&extra=1`;
+    const calls: unknown[] = [];
+    const result = await resolveLink(raw, signal, async (url, init) => {
+      calls.push([url.href, init.method, init.redirect]);
+      return Response.redirect(destination, 302);
+    });
+    expect(calls).toEqual([["https://zarebin.ir/goto?url=opaque", "HEAD", "manual"]]);
+    expect(result).toBe(destination);
+  }
 });
 
-test("keeps original links on outages and unsafe redirect targets", async () => {
+test("keeps the original link on outages and unrelated redirects", async () => {
   const raw = "https://zarebin.ir/goto?url=abc";
   const signal = new AbortController().signal;
   expect(await resolveLink(raw, signal, async () => { throw new Error("offline"); })).toBe(raw);
-  for (const location of ["javascript:alert(1)", "https://www.google.com/sorry/", raw]) {
+  expect(await resolveLink(raw, signal, async () => new Response())).toBe(raw);
+  for (const location of [
+    "https://example.org/article", "javascript:alert(1)", "https://www.google.com/sorry/",
+    "https://google.com.invalid/goto?url=abc", "https://example.org@google.com/goto?url=abc",
+    "https://google.com/goto", raw,
+  ]) {
     expect(await resolveLink(raw, signal, async () => new Response(null, {
       status: 302, headers: { location },
     }))).toBe(raw);
   }
+});
+
+test("passes direct links and existing Google links through without a request", async () => {
+  const signal = new AbortController().signal;
   let calls = 0;
-  const direct = "https://example.org/goto?url=abc";
-  expect(await resolveLink(direct, signal, async () => { calls++; return new Response(); })).toBe(direct);
+  for (const direct of ["https://example.org/goto?url=abc", "https://google.com/goto?url=abc",
+    "https://zarebin.ir/goto", "https://zarebin.ir/search?q=test"]) {
+    expect(await resolveLink(direct, signal, async () => { calls++; return new Response(); })).toBe(direct);
+  }
   expect(calls).toBe(0);
 });

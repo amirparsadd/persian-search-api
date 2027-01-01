@@ -39,7 +39,7 @@ export async function webResults(response: Response, signal: AbortSignal): Promi
     return {
       title: clean(item.title),
       url,
-      domain: url === item.web_link ? item.full_domain : undefined,
+      domain: item.full_domain,
       snippet: clean(item.description ?? ""),
       date: item.published_at?.match(/^\d{4}-\d{2}-\d{2}/)?.[0],
     };

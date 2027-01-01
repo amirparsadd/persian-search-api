@@ -2,7 +2,7 @@ import { createHandler } from "./api";
 import { isProvider } from "./providers";
 
 const token = process.env.ACCESS_TOKEN?.trim();
-const defaultProvider = process.env.DEFAULT_PROVIDER ?? "zarebin";
+const defaultProvider = process.env.DEFAULT_PROVIDER ?? "gerdoo";
 const timeout = Number(process.env.SEARCH_TIMEOUT_MS ?? 15000);
 const port = Number(process.env.PORT ?? 3000);
 if (!token) throw new Error("Set ACCESS_TOKEN before starting the server");
