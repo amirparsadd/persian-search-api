@@ -1,0 +1,14 @@
+{
+  "name": "persian-search-api",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "bun src/index.ts",
+    "check": "tsc --noEmit",
+    "live": "bun tests/live.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.4",
+    "typescript": "5"
+  }
+}
